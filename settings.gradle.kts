@@ -38,7 +38,7 @@ dependencyResolutionManagement {
             }
         }
         mavenCentral()
-        maven("https://jitpack.io") { content { includeGroup("com.github.ljwx") } }
+        maven("https://jitpack.io") { content { includeGroup("com.github.ljwx"); includeGroup("com.github.ljwx.JdcrCompose") } }
     }
     versionCatalogs {
         create("jdcr") { from("com.github.ljwx:JdcrDependencies:1.1.17") }
