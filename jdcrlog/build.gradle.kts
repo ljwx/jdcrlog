@@ -1,87 +1,62 @@
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    id("com.android.library")
-    id("org.jetbrains.kotlin.multiplatform")
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.android.multiplatform.library)
     `maven-publish`
 }
 
+group = providers.gradleProperty("group").getOrElse("com.github.ljwx.jdcrlog")
+version = providers.gradleProperty("version").getOrElse("1.0.0-SNAPSHOT")
+
 kotlin {
+    compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
+    jvmToolchain(17)
     android {
-        publishLibraryVariants("release", "debug")
-        compilations.all {
-            kotlinOptions.jvmTarget = "11"
-        }
+        namespace = "com.jdcr.jdcrlog"
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
+        minSdk = 24
+        compilerOptions { jvmTarget = JvmTarget.JVM_11 }
+        withHostTest {}
     }
-
     jvm("desktop")
-
-    js(IR)
-
+    js { browser() }
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs { browser() }
     iosX64()
     iosArm64()
     iosSimulatorArm64()
 
+    applyDefaultHierarchyTemplate()
     sourceSets {
-        val commonMain by getting {
-            dependencies {
-                // 通用依赖（如果有）
-            }
+        val nonAndroidMain by creating { dependsOn(commonMain.get()) }
+        named("desktopMain") { dependsOn(nonAndroidMain) }
+        iosMain { dependsOn(nonAndroidMain) }
+        webMain { dependsOn(nonAndroidMain) }
+
+        commonTest.dependencies { implementation(kotlin("test")) }
+        androidMain.dependencies {
+            api(jdcr.jdcr.dev.base)
+            implementation(libs.coroutines.core)
         }
-        val commonTest by getting {
+        named("androidHostTest") {
             dependencies {
-                implementation(kotlin("test"))
+                implementation(libs.junit)
+                implementation(libs.coroutines.test)
             }
-        }
-        val androidMain by getting {
-            dependencies {
-                // 现有的 Android 特有依赖（如果有）
-                api(jdcr.jdcr.dev.base)
-            }
-        }
-        val desktopMain by getting
-        val jsMain by getting
-        val iosX64Main by getting
-        val iosArm64Main by getting
-        val iosSimulatorArm64Main by getting
-        val iosMain by creating {
-            dependsOn(commonMain)
-            iosX64Main.dependsOn(this)
-            iosArm64Main.dependsOn(this)
-            iosSimulatorArm64Main.dependsOn(this)
         }
     }
 }
 
-android {
-    namespace = "com.jdcr.jdcrlog"
-    compileSdk = 35
-
-    defaultConfig {
-        minSdk = 24
-
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        consumerProguardFiles("consumer-rules.pro")
-    }
-
-    buildTypes {
-        release {
-            isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+// JitPack 会去掉 iOS 元数据 URL 中的 classifier，两个文件名均提供相同内容。
+publishing.publications.withType<MavenPublication>().configureEach {
+    if (name.startsWith("ios")) {
+        val metadata = "${name}MetadataElements"
+        artifact(providers.provider { tasks.getByName(metadata).outputs.files.singleFile }) {
+            extension = "jar"
+            builtBy(providers.provider { tasks.getByName(metadata) })
         }
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
-    }
-}
-
-afterEvaluate {
-    publishing {
-        publications {
-            // kotlin multiplatform 插件会自动配置 maven publication
-            // 这个 release 的如果不需要可以注释掉，因为 kmp 插件会为你所有的 target 自动发布
-        }
+        pom.packaging = "klib"
     }
 }

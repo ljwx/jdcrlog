@@ -1,3 +1,5 @@
+> 历史记录，描述 Kotlin 1.7.20 阶段的迁移。当前平台行为、构建命令和兼容范围见 [jdcrlog 接入说明](../README.md)。
+
 # Android Library 转 KMP Library 实战文档（JdcrLogCommon）
 
 ## 1. 目标与结论
