@@ -12,10 +12,15 @@ expect open class JdcrLogBase() : TaggedLogger {
     fun setDefaultTag(feature: String = "log", partition: String? = null)
 }
 
-object JdcrLog : JdcrLogBase()
+object JdcrLog : JdcrLogBase() {
+    /** 整体替换附加输出。旧输出由创建者关闭。空参数恢复默认值。 */
+    fun setSinks(vararg sinks: LogSink, includePlatform: Boolean = true) {
+        runtime.setSinks(sinks.toList(), includePlatform)
+    }
+}
 
 /** 各实例独立持有默认标签，所有实例共享输出配置。保留经由 *T 方法的虚调用。 */
-abstract class TaggedLogger internal constructor(private val runtime: LogRuntime) : LogBase {
+abstract class TaggedLogger internal constructor(internal val runtime: LogRuntime) : LogBase {
     @Volatile
     private var suffix = "log"
 

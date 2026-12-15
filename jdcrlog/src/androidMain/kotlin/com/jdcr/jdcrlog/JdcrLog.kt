@@ -6,15 +6,15 @@ import com.jdcr.jdcrbase.database.IJdcrLogCache
 import com.jdcr.jdcrlog.cache.AndroidLogCache
 
 private val cache = AndroidLogCache()
-private val runtime = LogRuntime { entry ->
+private val platformRuntime = LogRuntime { entry ->
     cache.append(entry)
     entry.message.chunked(4000).forEach { Log.println(entry.level.priority, entry.tag, it) }
 }
 
-actual open class JdcrLogBase actual constructor() : TaggedLogger(runtime) {
+actual open class JdcrLogBase actual constructor() : TaggedLogger(platformRuntime) {
     actual companion object {
         actual val defaultPrefix = "jdcr"
-        actual var globalLogPrefix: String? by runtime::prefix
+        actual var globalLogPrefix: String? by platformRuntime::prefix
 
         var dbServer: IJdcrLogCache? by cache::database
         internal val filePath by lazy { JdcrAppUtils.getAppContext().cacheDir.absolutePath + "/debug/log/log.txt" }
@@ -27,7 +27,7 @@ actual open class JdcrLogBase actual constructor() : TaggedLogger(runtime) {
 
     fun setConfig(debug: Boolean) = synchronized(cache) {
         cache.enable(debug)
-        runtime.enable(debug)
+        platformRuntime.enable(debug)
     }
 
     override fun enable(debugMode: Boolean) = setConfig(debugMode)

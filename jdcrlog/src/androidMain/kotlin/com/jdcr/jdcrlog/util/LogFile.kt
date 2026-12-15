@@ -22,10 +22,10 @@ internal class LogFile(private val file: () -> File) {
     }
 
     @Synchronized
-    fun append(text: String, checkSize: Boolean) {
+    fun append(text: String) {
         val target = file()
         target.parentFile?.mkdirs()
-        if (checkSize && target.length() > 1.8 * 1024 * 1024) {
+        if (target.length() > 1.8 * 1024 * 1024) {
             try {
                 trim(target)
             } catch (failure: IOException) {

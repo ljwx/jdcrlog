@@ -25,9 +25,9 @@ class AndroidLogCacheTest {
 
     @Test
     fun repeatedEnableKeepsOneTimerAndVerboseStaysOutOfCache() = runTest {
-        val writes = mutableListOf<Pair<Boolean, List<String>>>()
-        val cache = AndroidLogCache(this, write = { _, batch, trim ->
-            writes.add(trim to batch.map { it.entry.message })
+        val writes = mutableListOf<List<String>>()
+        val cache = AndroidLogCache(this, write = { _, batch ->
+            writes.add(batch.map { it.message })
         })
         cache.append(entry("before"))
         cache.enable(true)
@@ -41,7 +41,7 @@ class AndroidLogCacheTest {
         runCurrent()
         cache.append(entry("three"))
         advanceUntilIdle()
-        assertEquals(listOf(true to listOf("one", "two"), false to listOf("three")), writes)
+        assertEquals(listOf(listOf("one", "two"), listOf("three")), writes)
     }
 
     @Test
@@ -51,10 +51,10 @@ class AndroidLogCacheTest {
         val gate = CompletableDeferred<Unit>()
         val targets = mutableListOf<IJdcrLogCache?>()
         val messages = mutableListOf<String>()
-        val cache = AndroidLogCache(this, write = { target, batch, _ ->
+        val cache = AndroidLogCache(this, write = { target, batch ->
             targets.add(target)
             if (target === first) gate.await()
-            messages.addAll(batch.map { it.entry.message })
+            messages.addAll(batch.map { it.message })
         })
         cache.database = first
         cache.enable(true)
@@ -81,8 +81,8 @@ class AndroidLogCacheTest {
     fun failedBatchDoesNotStopLaterWrites() = runTest {
         val warnings = mutableListOf<Exception>()
         val messages = mutableListOf<String>()
-        val cache = AndroidLogCache(this, write = { _, batch, _ ->
-            val message = batch.single().entry.message
+        val cache = AndroidLogCache(this, write = { _, batch ->
+            val message = batch.single().message
             if (message == "bad") error("unavailable")
             messages.add(message)
         }, warn = { warnings.add(it) })
@@ -108,5 +108,27 @@ class AndroidLogCacheTest {
         logger.vT("tag", message = "three")
         logger.v(msg = "four")
         assertEquals(listOf("one", "two", "three", "four"), calls.toList())
+    }
+
+    @Test
+    fun blockedWriteCountsTowardsCapacityAndRecovers() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val messages = mutableListOf<String>()
+        val warnings = mutableListOf<Exception>()
+        val cache = AndroidLogCache(this, capacity = 2, warn = { warnings.add(it) }, write = { _, batch ->
+            gate.await()
+            messages.addAll(batch.map { it.message })
+        })
+        cache.enable(true)
+        cache.append(entry("1"))
+        advanceUntilIdle()
+        cache.append(entry("2"))
+        repeat(100) { cache.append(entry("overflow")) }
+        gate.complete(Unit)
+        advanceUntilIdle()
+        cache.append(entry("3"))
+        advanceUntilIdle()
+        assertEquals(listOf("1", "2", "3"), messages)
+        assertEquals(1, warnings.size)
     }
 }

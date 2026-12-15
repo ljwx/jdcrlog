@@ -2,16 +2,13 @@ package com.jdcr.jdcrlog
 
 import kotlin.concurrent.Volatile
 
-internal enum class Level(val priority: Int) { V(2), D(3), I(4), W(5), E(6) }
+internal class LogRuntime(private val platform: LogSink) {
+    @Volatile private var sinks = listOf(platform)
 
-internal class LogEntry(
-    val level: Level,
-    val tag: String,
-    val message: String,
-    val error: Throwable?,
-)
+    fun setSinks(additional: List<LogSink>, includePlatform: Boolean) {
+        sinks = if (includePlatform) listOf(platform) + additional else additional
+    }
 
-internal class LogRuntime(private val console: (LogEntry) -> Unit) {
     @Volatile var prefix: String? = null
     @Volatile private var minimum: Level? = null
 
@@ -27,6 +24,15 @@ internal class LogRuntime(private val console: (LogEntry) -> Unit) {
             msg.isNullOrEmpty() -> error.stackTraceToString()
             else -> "$msg\n${error.stackTraceToString()}"
         }
-        console(LogEntry(level, tag, message, error))
+        val entry = LogEntry(level, tag, message, error)
+        for (sink in sinks) {
+            try {
+                sink.write(entry)
+            } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                println("jdcr_log_base 日志输出失败 ${failure::class.simpleName}")
+            }
+        }
     }
 }

@@ -1,8 +1,7 @@
 package com.jdcr.jdcrlog
 
-import com.jdcr.jdcrlog.cache.CachedLog
+import com.jdcr.jdcrbase.log.JdcrLogData
 import com.jdcr.jdcrlog.cache.formatBatch
-import com.jdcr.jdcrlog.cache.toLogData
 import com.jdcr.jdcrlog.util.LogFile
 import java.io.File
 import kotlin.test.Test
@@ -15,8 +14,8 @@ class LogStorageTest {
     fun preserveDatabaseFieldsAndWriteStackOnlyOnceToFile() {
         val error = IllegalStateException("failed")
         val message = "details\n${error.stackTraceToString()}"
-        val cached = CachedLog(LogEntry(Level.E, "app_feature_wifi", message, error), 1234L)
-        val data = cached.toLogData(42, "1.0")
+        val cached = LogEntry(Level.E, "app_feature_wifi", message, error, 1234L)
+        val data = cached.toRecord(42, "1.0", ::JdcrLogData)
         assertEquals("app_feature_wifi", data.logTag)
         assertEquals(Triple("app", "feature", "wifi"), data.tagSplit)
         assertEquals(6L, data.level)
@@ -32,11 +31,11 @@ class LogStorageTest {
     fun readingAfterShortPageDoesNotSkipAppends() = withLogFile { file, log ->
         file.delete()
         assertTrue(log.next().isFailure)
-        log.append((1..102).joinToString("\n", postfix = "\n"), false)
+        log.append((1..102).joinToString("\n", postfix = "\n"))
         assertEquals(100, log.next().getOrThrow().size)
         assertEquals(listOf("101", "102"), log.next().getOrThrow())
         assertTrue(log.next().getOrThrow().isEmpty())
-        log.append("中文\n", false)
+        log.append("中文\n")
         assertEquals(listOf("中文"), log.next().getOrThrow())
         log.reset()
         assertEquals("1", log.next().getOrThrow().first())
@@ -49,7 +48,7 @@ class LogStorageTest {
             for (i in 1..900) writer.appendLine("$i $padding")
         }
         assertEquals(100, log.next().getOrThrow().size)
-        log.append("new\n", true)
+        log.append("new\n")
         assertEquals(851, file.useLines { it.count() })
         assertTrue(log.next().getOrThrow().first().startsWith("101 "))
         log.reset()

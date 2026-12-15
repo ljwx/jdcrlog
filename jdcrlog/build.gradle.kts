@@ -35,15 +35,17 @@ kotlin {
         iosMain { dependsOn(nonAndroidMain) }
         webMain { dependsOn(nonAndroidMain) }
 
-        commonTest.dependencies { implementation(kotlin("test")) }
+        commonMain.dependencies { api(libs.coroutines.core) }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.coroutines.test)
+        }
         androidMain.dependencies {
             api(jdcr.jdcr.dev.base)
-            implementation(libs.coroutines.core)
         }
         named("androidHostTest") {
             dependencies {
                 implementation(libs.junit)
-                implementation(libs.coroutines.test)
             }
         }
     }
