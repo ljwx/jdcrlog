@@ -4,12 +4,12 @@ import android.util.Log
 import com.jdcr.jdcrbase.database.IJdcrLogCache
 import com.jdcr.jdcrlog.Level
 import com.jdcr.jdcrlog.LogEntry
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /** 锁内只接收日志和交接批次。每批捕获自己的目标，实际 I/O 在锁外按提交顺序执行。 */
@@ -77,9 +77,8 @@ internal class AndroidLogCache(
             try {
                 previous?.join()
                 write(target, batch)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             } catch (failure: Exception) {
+                ensureActive()
                 warn(failure)
             } finally {
                 synchronized(this@AndroidLogCache) {

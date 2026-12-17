@@ -1,8 +1,8 @@
 package com.jdcr.jdcrlog
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
@@ -55,9 +55,9 @@ class BufferedLogSink(
             }
             try {
                 persist(batch)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             } catch (failure: Exception) {
+                // 持久化内部的超时只影响本批，只有写入协程自身被取消时才停止消费。
+                ensureActive()
                 onFailure(failure)
             }
         }

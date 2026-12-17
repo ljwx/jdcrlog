@@ -4,10 +4,13 @@ import com.jdcr.jdcrbase.database.IJdcrLogCache
 import com.jdcr.jdcrlog.cache.AndroidLogCache
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -75,6 +78,24 @@ class AndroidLogCacheTest {
         assertSame(second, targets[1])
         assertEquals(null, targets[2])
         assertEquals(listOf("first", "second", "file"), messages)
+    }
+
+    @Test
+    fun batchTimeoutWarnsAndRestoresCapacity() = runTest {
+        val warnings = mutableListOf<Exception>()
+        val messages = mutableListOf<String>()
+        val cache = AndroidLogCache(this, capacity = 1, warn = { warnings.add(it) }, write = { _, batch ->
+            val message = batch.single().message
+            if (message == "slow") withTimeout(10) { awaitCancellation() }
+            messages.add(message)
+        })
+        cache.enable(true)
+        cache.append(entry("slow"))
+        advanceUntilIdle()
+        cache.append(entry("next"))
+        advanceUntilIdle()
+        assertTrue(warnings.single() is TimeoutCancellationException)
+        assertEquals(listOf("next"), messages)
     }
 
     @Test
