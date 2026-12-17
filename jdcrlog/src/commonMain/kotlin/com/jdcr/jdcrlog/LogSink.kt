@@ -1,6 +1,8 @@
 package com.jdcr.jdcrlog
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -58,14 +60,27 @@ class BufferedLogSink(
             } catch (failure: Exception) {
                 // 持久化内部的超时只影响本批，只有写入协程自身被取消时才停止消费。
                 ensureActive()
-                onFailure(failure)
+                reportFailure(failure)
+                ensureActive() // 失败回调也可能取消所属作用域。
             }
         }
     }.also { job -> job.invokeOnCompletion { queue.cancel() } }
 
     override fun write(entry: LogEntry) {
         val result = queue.trySend(entry)
-        if (result.isFailure && !result.isClosed) onFailure(IllegalStateException("日志队列已满"))
+        if (result.isFailure && !result.isClosed) reportFailure(IllegalStateException("日志队列已满"))
+    }
+
+    private fun reportFailure(failure: Exception) {
+        try {
+            onFailure(failure)
+        } catch (cancelled: CancellationException) {
+            // 原样抛回本批超时只是在转述写入失败，新的取消信号仍要传播。
+            if (cancelled !== failure || cancelled !is TimeoutCancellationException) throw cancelled
+        } catch (reporter: Exception) {
+            // 不递归调用日志链路，也不输出可能包含业务数据的异常详情。
+            println("jdcr_log_base 失败回调异常 ${reporter::class.simpleName}")
+        }
     }
 
     suspend fun closeAndJoin() {
