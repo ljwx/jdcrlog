@@ -7,6 +7,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -15,6 +17,28 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
 class LogSinkTest {
+    @Test
+    fun cancellingOneCloseWaiterDoesNotCancelDrain() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val written = mutableListOf<String>()
+        val sink = BufferedLogSink(this, capacity = 2, batchSize = 1, onFailure = { throw it }) {
+            started.complete(Unit)
+            release.await()
+            written += it.single().message
+        }
+        sink.write(LogEntry(Level.I, "tag", "first", null))
+        sink.write(LogEntry(Level.I, "tag", "second", null))
+        started.await()
+        val waiter = launch { sink.closeAndJoin() }
+        yield()
+        waiter.cancel()
+        waiter.join()
+        release.complete(Unit)
+        sink.closeAndJoin()
+        assertEquals(listOf("first", "second"), written)
+    }
+
     @Test
     fun throwingReporterDoesNotStopWritesOrBreakOverflowingCaller() = runTest {
         val written = mutableListOf<String>()
