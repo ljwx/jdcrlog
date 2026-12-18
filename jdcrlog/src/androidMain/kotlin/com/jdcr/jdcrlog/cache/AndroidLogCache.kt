@@ -12,12 +12,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
+private class CacheFull : IllegalStateException()
+
+internal fun cacheWarning(error: Exception): String =
+    if (error is CacheFull) "日志缓存已满，跳过新记录" else "缓存日志写入失败 ${error.javaClass.simpleName}"
+
 /** 锁内只接收日志和交接批次。每批捕获自己的目标，实际 I/O 在锁外按提交顺序执行。 */
 internal class AndroidLogCache(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val write: suspend (IJdcrLogCache?, List<LogEntry>) -> Unit = ::writeBatch,
     private val capacity: Int = 1024,
-    private val warn: (Exception) -> Unit = { Log.w("jdcr_log_base", "缓存日志写入失败", it) },
+    private val warn: (Exception) -> Unit = { Log.w("jdcr_log_base", cacheWarning(it)) },
 ) {
     private var enabled = false
     private var outstanding = 0
@@ -48,7 +53,7 @@ internal class AndroidLogCache(
         if (outstanding >= capacity) {
             if (!overflowReported) {
                 overflowReported = true
-                warn(IllegalStateException("日志缓存已满，跳过新记录"))
+                warn(CacheFull())
             }
             return
         }

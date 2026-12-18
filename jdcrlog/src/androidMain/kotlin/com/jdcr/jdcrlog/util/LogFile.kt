@@ -29,7 +29,7 @@ internal class LogFile(private val file: () -> File) {
             try {
                 trim(target)
             } catch (failure: IOException) {
-                android.util.Log.w("jdcr_log_base", "旧日志清理失败，保留原文件", failure)
+                android.util.Log.w("jdcr_log_base", "旧日志清理失败，保留原文件 ${failure.javaClass.simpleName}")
             }
         }
         target.appendText(text)

@@ -2,6 +2,7 @@ package com.jdcr.jdcrlog
 
 import com.jdcr.jdcrbase.database.IJdcrLogCache
 import com.jdcr.jdcrlog.cache.AndroidLogCache
+import com.jdcr.jdcrlog.cache.cacheWarning
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
@@ -115,6 +116,7 @@ class AndroidLogCacheTest {
         cache.append(entry("ok"))
         advanceUntilIdle()
         assertEquals("unavailable", warnings.single().message)
+        assertEquals("缓存日志写入失败 IllegalStateException", cacheWarning(warnings.single()))
         assertEquals(listOf("ok"), messages)
     }
 
@@ -151,5 +153,6 @@ class AndroidLogCacheTest {
         advanceUntilIdle()
         assertEquals(listOf("1", "2", "3"), messages)
         assertEquals(1, warnings.size)
+        assertEquals("日志缓存已满，跳过新记录", cacheWarning(warnings.single()))
     }
 }
